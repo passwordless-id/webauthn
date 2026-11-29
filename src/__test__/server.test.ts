@@ -153,6 +153,60 @@ describe("server.ts tests", () => {
       ).rejects.toThrow("Unexpected ClientData origin: https://wrong.com");
     });
 
+    test("accepts origin as a list or a regex", async () => {
+      await expect(
+        server.verifyRegistration(registrationJson as any, { ...expected, origin: ["https://other.com", "https://example.com"] })
+      ).resolves.toBeDefined();
+      await expect(
+        server.verifyRegistration(registrationJson as any, { ...expected, origin: /^https:\/\/example\.com$/ })
+      ).resolves.toBeDefined();
+      await expect(
+        server.verifyRegistration(registrationJson as any, { ...expected, origin: ["https://other.com"] })
+      ).rejects.toThrow("Unexpected ClientData origin: https://example.com");
+    });
+
+    describe("cross origin", () => {
+      const crossClient = {
+        type: "webauthn.create",
+        origin: "https://example.com",
+        challenge: "test_challenge",
+        crossOrigin: true,
+        topOrigin: "https://top.com",
+      };
+
+      test("rejects cross origin by default", async () => {
+        require("../parsers").parseClient.mockReturnValueOnce(crossClient);
+        await expect(
+          server.verifyRegistration(registrationJson as any, expected)
+        ).rejects.toThrow("Unexpected ClientData crossOrigin/topOrigin");
+      });
+
+      test.each([
+        ["string", "https://top.com"],
+        ["list", ["https://other.com", "https://top.com"]],
+        ["regex", /^https:\/\/top\.com$/g],
+        ["function", async (t: string) => t === "https://top.com"],
+      ])("accepts allowed topOrigin as %s", async (_name, topOrigin) => {
+        require("../parsers").parseClient.mockReturnValueOnce(crossClient);
+        const result = await server.verifyRegistration(registrationJson as any, { ...expected, topOrigin: topOrigin as any });
+        expect(result.credential.id).toBe("test_id");
+      });
+
+      test("rejects topOrigin not allowed", async () => {
+        require("../parsers").parseClient.mockReturnValueOnce(crossClient);
+        await expect(
+          server.verifyRegistration(registrationJson as any, { ...expected, topOrigin: ["https://other.com"] })
+        ).rejects.toThrow("Unexpected ClientData crossOrigin/topOrigin");
+      });
+
+      test("rejects crossOrigin without topOrigin even if topOrigin is configured", async () => {
+        require("../parsers").parseClient.mockReturnValueOnce({ ...crossClient, topOrigin: undefined });
+        await expect(
+          server.verifyRegistration(registrationJson as any, { ...expected, topOrigin: /.*/ })
+        ).rejects.toThrow("Unexpected ClientData crossOrigin/topOrigin");
+      });
+    });
+
     test("throws error if challenge is not valid", async () => {
       // Override parseClient mock for this test
       const parsers = require("../parsers");
@@ -587,6 +641,55 @@ describe("server.ts tests", () => {
           { ...expected, userVerified: true, counter: 2000 } as any
         )
       ).rejects.toThrow("Unexpected authenticator counter: 300 (should be > 2000)");
+    });
+
+    describe("cross origin", () => {
+      const crossClient = {
+        type: "webauthn.get",
+        origin: "https://example.com",
+        challenge: "test_challenge",
+        crossOrigin: true,
+        topOrigin: "https://top.com",
+      };
+
+      const authenticator = {
+        rpIdHash: "o3mm9u6vuaVeN4wRgDTidR5oL6ufLTCrE9ISVYbOGUc=",
+        flags: { userPresent: true, userVerified: true },
+        signCount: 999,
+      };
+
+      test("rejects cross origin by default", async () => {
+        jest.spyOn(global.crypto.subtle, "verify").mockResolvedValueOnce(true);
+        require("../parsers").parseClient.mockReturnValueOnce(crossClient);
+        await expect(
+          server.verifyAuthentication(authenticationJson as any, credential as any, expected as any)
+        ).rejects.toThrow("Unexpected ClientData crossOrigin/topOrigin");
+      });
+
+      test("accepts allowed topOrigin", async () => {
+        jest.spyOn(global.crypto.subtle, "verify").mockResolvedValueOnce(true);
+        const parsers = require("../parsers");
+        parsers.parseClient.mockReturnValueOnce(crossClient);
+        parsers.parseAuthenticator.mockReturnValueOnce(authenticator);
+        const result = await server.verifyAuthentication(
+          authenticationJson as any,
+          credential as any,
+          { ...expected, topOrigin: ["https://top.com"] } as any
+        );
+        expect(result.credentialId).toBe("EXPECTED_ID");
+      });
+
+      test("rejects topOrigin not allowed", async () => {
+        jest.spyOn(global.crypto.subtle, "verify").mockResolvedValueOnce(true);
+        require("../parsers").parseClient.mockReturnValueOnce(crossClient);
+        await expect(
+          server.verifyAuthentication(
+            authenticationJson as any,
+            credential as any,
+            { ...expected, topOrigin: "https://other.com" } as any
+          )
+        ).rejects.toThrow("Unexpected ClientData crossOrigin/topOrigin");
+      });
     });
 
     test("succeeds if signature is valid and checks pass", async () => {

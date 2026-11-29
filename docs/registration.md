@@ -124,6 +124,8 @@ While this is the minimal verification, further verifications are possible.
 
 | Verification options | Description |
 |-------|-------------|
+| `origin` | The expected origin. Can be a string, a list, a regular expression or a function.
+| `topOrigin` | Allowed top origin(s) for cross-origin credentials (e.g. created within an iframe). Accepts the same types as `origin`. If undefined (default), cross-origin credentials are rejected. The same option exists for authentication.
 | `userVerified` | To ensure that the user has been verified by the authenticator.
 | `counter` | This should be an incrementing value on each authentication, but it was made optional according to https://github.com/passwordless-id/webauthn/issues/38 since some authenticators (like Apple) do not increment it! 
 | `domain` | In the case you used a specific domain (relying party id) during registration/authentication, you need this too during verification.

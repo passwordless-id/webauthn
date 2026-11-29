@@ -27,9 +27,28 @@ async function isNotValid(validator :any, value :any) :Promise<boolean> {
     return !(await isValid(validator, value))
 }
 
+type OriginValidator = string | string[] | RegExp | ((origin: string) => boolean | Promise<boolean>)
+
+async function isOriginValid(validator: OriginValidator | undefined, origin: string | undefined): Promise<boolean> {
+    if (validator === undefined || origin === undefined)
+        return false
+    if (typeof validator === 'function')
+        return !!(await validator(origin))
+    if (Array.isArray(validator))
+        return validator.includes(origin)
+    if (validator instanceof RegExp) {
+        validator.lastIndex = 0 // avoids stateful matching with global/sticky flags
+        return validator.test(origin)
+    }
+    return validator === origin
+}
+
+
+
 interface RegistrationChecks {
     challenge: string | Function,
-    origin: string | Function,
+    origin: OriginValidator,
+    topOrigin?: OriginValidator, // Allowed top origin(s) for cross-origin credentials. Cross-origin is rejected if undefined.
     userVerified?: boolean,
     domain?: string, // Same as `rp.id` 
     verbose?: boolean
@@ -61,8 +80,14 @@ export async function verifyRegistration(registrationJson: RegistrationJSON, exp
     if (client.type !== "webauthn.create")
         throw new Error(`Unexpected ClientData type: ${client.type}`)
 
-    if (await isNotValid(expected.origin, client.origin))
+    if (!(await isOriginValid(expected.origin, client.origin)))
         throw new Error(`Unexpected ClientData origin: ${client.origin}`)
+
+    if (client.crossOrigin) {
+        // Denied by default, only accepted if topOrigin is specified and validated
+        if (!(await isOriginValid(expected.topOrigin, client.topOrigin)))
+            throw new Error(`Unexpected ClientData crossOrigin/topOrigin: crossOrigin=${client.crossOrigin}, topOrigin=${client.topOrigin}`)
+    }
 
     if (await isNotValid(expected.challenge, client.challenge))
         throw new Error(`Unexpected ClientData challenge: ${client.challenge}`)
@@ -74,7 +99,8 @@ export async function verifyRegistration(registrationJson: RegistrationJSON, exp
 
 interface AuthenticationChecks {
     challenge: string | Function,
-    origin: string | Function,
+    origin: OriginValidator,
+    topOrigin?: OriginValidator, // Allowed top origin(s) for cross-origin credentials. Cross-origin is rejected if undefined.
     userVerified: boolean,
     counter?: number, // Made optional according to https://github.com/passwordless-id/webauthn/issues/38
     domain ?:string, // Same as `rp.id`
@@ -110,8 +136,14 @@ export async function verifyAuthentication(authenticationJson: AuthenticationJSO
     if (client.type !== "webauthn.get")
         throw new Error(`Unexpected clientData type: ${client.type}`)
 
-    if (await isNotValid(expected.origin, client.origin))
+    if (!(await isOriginValid(expected.origin, client.origin)))
         throw new Error(`Unexpected ClientData origin: ${client.origin}`)
+
+    if (client.crossOrigin) {
+        // Denied by default, only accepted if topOrigin is specified and validated
+        if (!(await isOriginValid(expected.topOrigin, client.topOrigin)))
+            throw new Error(`Unexpected ClientData crossOrigin/topOrigin: crossOrigin=${client.crossOrigin}, topOrigin=${client.topOrigin}`)
+    }
 
     if (await isNotValid(expected.challenge, client.challenge))
         throw new Error(`Unexpected ClientData challenge: ${client.challenge}`)
