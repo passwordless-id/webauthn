@@ -141,6 +141,17 @@ const expected = {
 }
 ```
 
+By default, credentials used in a cross-origin iframe context are rejected. To accept them, provide the allowed `topOrigin`. Like `origin`, it can be a string, a list, a regular expression or a function:
+
+```js
+const expected = {
+    challenge: "mTI_PT5OMriRMlj4KYwn86Vw",
+    origin: "https://webauthn.passwordless.id",
+    topOrigin: ["https://partner-a.example", "https://partner-b.example"],
+    userVerified: true,
+}
+```
+
 5️⃣ Verify the authentication
 -----------------------------
 
