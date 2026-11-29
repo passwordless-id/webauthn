@@ -139,7 +139,11 @@ export async function verifyAuthentication(authenticationJson: AuthenticationJSO
     if (!(await isOriginValid(expected.origin, client.origin)))
         throw new Error(`Unexpected ClientData origin: ${client.origin}`)
 
-    await verifyTopOrigin(client, expected.topOrigin)
+    if (client.crossOrigin) {
+        // Denied by default, only accepted if topOrigin is specified and validated
+        if (!(await isOriginValid(expected.topOrigin, client.topOrigin)))
+            throw new Error(`Unexpected ClientData crossOrigin/topOrigin: crossOrigin=${client.crossOrigin}, topOrigin=${client.topOrigin}`)
+    }
 
     if (await isNotValid(expected.challenge, client.challenge))
         throw new Error(`Unexpected ClientData challenge: ${client.challenge}`)
